@@ -1,0 +1,49 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Launch Alzheimer Streamlit UI",
+      "type": "python",
+      "request": "launch",
+      "python": "${workspaceFolder}\\code\\venv\\Scripts\\python.exe",
+      "module": "streamlit",
+      "args": ["run", "${workspaceFolder}\\code\\app.py"],
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "Launch Alzheimer FastAPI API",
+      "type": "python",
+      "request": "launch",
+      "python": "${workspaceFolder}\\code\\venv\\Scripts\\python.exe",
+      "module": "uvicorn",
+      "args": ["alzheimer_ml.api:app", "--host", "127.0.0.1", "--port", "8000"],
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}\\src"
+      },
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "Train Alzheimer Model",
+      "type": "python",
+      "request": "launch",
+      "python": "${workspaceFolder}\\code\\venv\\Scripts\\python.exe",
+      "program": "${workspaceFolder}\\code\\train.py",
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "Evaluate Alzheimer Model",
+      "type": "python",
+      "request": "launch",
+      "python": "${workspaceFolder}\\code\\venv\\Scripts\\python.exe",
+      "module": "alzheimer_ml.evaluate",
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}\\src"
+      },
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}"
+    }
+  ]
+}
