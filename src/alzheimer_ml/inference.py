@@ -105,6 +105,28 @@ def load_model_and_labels(model_path: Path | None = None):
     return model, labels, None
 
 
+def create_smoke_model(
+    output_path: Path,
+    image_size: tuple[int, int] = DEFAULT_IMAGE_SIZE,
+    num_classes: int = len(DEFAULT_CLASS_LABELS),
+) -> Path:
+    """Build and save a lightweight 4-class Keras model for smoke tests and demo fallback."""
+    tf, error = load_tensorflow()
+    if tf is None:
+        raise RuntimeError(f"TensorFlow is required to create a smoke model: {error}")
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    model = tf.keras.Sequential(
+        [
+            tf.keras.layers.Input(shape=(image_size[0], image_size[1], 3)),
+            tf.keras.layers.GlobalAveragePooling2D(),
+            tf.keras.layers.Dense(num_classes, activation="softmax"),
+        ]
+    )
+    model.save(output_path)
+    return output_path
+
+
 def preprocess_image(
     source: str | Path | BinaryIO,
     image_size: tuple[int, int] = DEFAULT_IMAGE_SIZE,
@@ -224,3 +246,29 @@ def predict_image(
         "latency_ms": round(latency_ms, 2),
         "low_confidence_alert": low_conf,
     }
+
+
+def _main() -> None:
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Alzheimer ML inference helpers.")
+    parser.add_argument(
+        "--create-smoke-model",
+        type=Path,
+        help="Path where a lightweight 4-class Keras smoke model should be written.",
+    )
+    args = parser.parse_args()
+    if args.create_smoke_model:
+        params = load_params()
+        image_size = tuple(params.get("data", {}).get("image_size", list(DEFAULT_IMAGE_SIZE)))
+        labels = discover_class_labels()
+        saved = create_smoke_model(
+            args.create_smoke_model,
+            image_size=image_size,
+            num_classes=len(labels),
+        )
+        print(f"Smoke model saved to {saved}")
+
+
+if __name__ == "__main__":
+    _main()

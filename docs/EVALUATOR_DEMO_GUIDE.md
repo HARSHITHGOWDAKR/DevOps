@@ -1,65 +1,64 @@
 # Evaluator Demo & Setup Guide (3-Role DevOps & MLOps Project)
 
-Use this checklist tonight before tomorrow's evaluation, then follow the 10-minute live demo script with your 3 team members.
+Use this guide to run the complete **Developer -> Tester -> IT Ops** workflow end-to-end on [`https://github.com/HARSHITHGOWDAKR/DevOps`](https://github.com/HARSHITHGOWDAKR/DevOps), either solo (for interviews/portfolio) or with a 3-member team.
 
 ---
 
-## Part A: Pre-Demo Setup Checklist (Do This Today)
+## Part A: One-Time GitHub & Live Server Setup
 
-### 1. Set Up the 3 Team Accounts on GitHub
-1. Have all 3 team members create/use their own GitHub accounts (**Developer**, **Tester**, **IT Ops**).
-2. Add Tester and IT Ops as **Collaborators** (Write/Admin access) on `https://github.com/saiabhilash987/DL`.
-3. Update [`.github/CODEOWNERS`](../.github/CODEOWNERS) replacing `@TESTER_GITHUB_HANDLE` and `@ITOPS_GITHUB_HANDLE` with their real GitHub usernames.
+### 1. Create Your Hugging Face Token (For Automatic Live Deployment on `main`)
+1. Log in to [Hugging Face](https://huggingface.co/) and go to **Settings -> Access Tokens -> Create new token** with **Write** permission (name it e.g. `github-actions-deploy`).
+2. In your GitHub repo (`https://github.com/HARSHITHGOWDAKR/DevOps`), go to **Settings -> Secrets and variables -> Actions**:
+   - Under **Secrets**, add **`HF_TOKEN`** = your Hugging Face Write token.
+   - *(Optional)* Under **Variables**, add **`HF_SPACE_ID`** = `HARSHITHGOWDAKR/alzheimer-mri-devops` (this is already the default).
+   - *(Optional)* Under **Secrets**, add **`MODEL_DOWNLOAD_URL`** if you host a trained `alzheimer_final_99.keras` file (e.g., via a GitHub Release asset). When omitted, the container automatically initializes a fallback 4-class Keras model so the live UI stays online.
 
-### 2. Enable Branch Protection & Environments on GitHub
-1. **Branch Protection (`Settings -> Branches -> Add branch protection rule` for `main`)**:
-   - Check **Require a pull request before merging** (`Required approvals: 1`)
-   - Check **Require review from Code Owners**
-   - Check **Require status checks to pass before merging** -> select `CI - Lint & Unit Tests (Dev + Tester)` and `CI - Ansible IaC Syntax Check (IT Ops)`
+### 2. Configure Branch Protection & Environments on GitHub
+1. **Branch Protection (`Settings -> Branches -> Add branch protection rule` for `main` and `dev`)**:
+   - Check **Require a pull request before merging**
+     - *Running solo?* Set **Required approvals** to **`0`** (GitHub does not allow a PR author to approve their own PR, so required status checks act as the automated gate).
+     - *Running with a team?* Set **Required approvals** to **`1`** and check **Require review from Code Owners** ([`.github/CODEOWNERS`](../.github/CODEOWNERS)).
+   - Check **Require status checks to pass before merging** -> select `CI - Lint & Unit Tests (Dev + Tester)` and `CI - Ansible IaC Syntax Check (IT Ops)`.
 2. **GitHub Environments (`Settings -> Environments`)**:
-   - Create `staging` environment (no manual gate — auto-deploys & runs Newman + OWASP ZAP).
-   - Create `production` environment -> check **Required reviewers** -> add the **IT Ops** member's GitHub username!
+   - Create `staging` environment (auto-runs Docker Staging + Newman + OWASP ZAP).
+   - Create `production` environment (auto-deploys to Hugging Face Spaces on merge to `main`, or add **Required reviewers** if you want a manual IT Ops approval gate with a teammate).
 
-### 3. Optional Secrets (If Using SonarCloud or Remote Model Download)
-In `Settings -> Secrets and variables -> Actions`:
-- `SONAR_TOKEN` & `SONAR_HOST_URL` (e.g., `https://sonarcloud.io` or your SonarQube server). *If omitted, CI safely skips SonarQube upload while `ruff` + `coverage.xml` still run.*
-- `MODEL_DOWNLOAD_URL` (optional GitHub Release asset URL for `alzheimer_final_99.keras`). *If omitted, CI automatically builds a tiny smoke `.keras` model so Staging Newman + ZAP still run green.*
-
-### 4. Start Docker Desktop & Pre-Build Local Images Tonight
-On Windows, start **Docker Desktop**, then run once tonight so all images are cached offline for tomorrow:
-```powershell
-docker compose -f infra/docker-compose.yml build
-docker compose -f infra/docker-compose.yml up -d
-```
-Verify all 3 containers (`alzheimer-staging`, `alzheimer-prod`, `alzheimer-nginx`) are healthy:
-```powershell
-docker compose -f infra/docker-compose.yml ps
-```
+### 3. Optional Secrets (SonarCloud / Local Docker Stack)
+- In `Settings -> Secrets and variables -> Actions`, add `SONAR_TOKEN` & `SONAR_HOST_URL` (with repo variable `SONAR_ENABLED=true`) if you want SonarCloud upload alongside `ruff` + `coverage.xml`.
+- If running the local Docker Compose stack (`docker compose -f infra/docker-compose.yml up -d --build`), verify containers with `docker compose -f infra/docker-compose.yml ps`.
 
 ---
 
-## Part B: 10-Minute Live Evaluator Presentation Script
+## Part B: Live 3-Role Interview & Demo Walkthrough
 
-### Minute 0–1: Overview & Role Separation
-- Open [`README.md`](../README.md) and [`.github/CODEOWNERS`](../.github/CODEOWNERS) + GitHub **Branch Protection** & **Environments** settings.
-- Explain why adding **FastAPI (`src/alzheimer_ml/api.py`)** alongside **Streamlit (`code/app.py`)** enables API contract testing (Postman/Newman), DAST security scanning (OWASP ZAP), and Nginx reverse-proxying.
-
-### Minute 1–4: Member 1 — Developer Demo
-1. Open VS Code showing **SonarLint** extension recommendation and [`configs/params.yaml`](../configs/params.yaml).
-2. Show the structured Git branching flow (`main`, `dev`, `feature/*`): switch to a feature branch (`git checkout -b feature/demo-tweak dev`), make a small visible change, push, and open a **Pull Request into `dev`**.
-3. Show **Feature Toggles** (`FEATURE_CLINICAL_RISK_BANNER` in `code/app.py` and `/model/info`).
-
-### Minute 4–7: Member 2 — Tester Demo
-1. Show GitHub Actions running `CI - Lint & Unit Tests (Dev + Tester)` (`ruff` + `pytest` + `coverage.xml`) on the PR targeting `dev`.
-2. Show Postman collection [`tests/postman/alzheimer_api.postman_collection.json`](../tests/postman/alzheimer_api.postman_collection.json) and run **Newman** live against Staging (`http://127.0.0.1:8081`):
+### Step 1: Role 1 — Developer (`feature/* -> dev`)
+1. Open VS Code showing [`.github/workflows/ci-cd.yml`](../.github/workflows/ci-cd.yml) and [`configs/params.yaml`](../configs/params.yaml).
+2. Create a feature branch from `dev`:
    ```powershell
-   npx newman run tests\postman\alzheimer_api.postman_collection.json -e tests\postman\staging.postman_environment.json -r cli
+   git checkout dev
+   git pull origin dev
+   git checkout -b feature/my-update
    ```
-3. Show the **MLOps Quality Gate** (`python tests/validate_model.py`) and **OWASP ZAP** security scan report (`zap_report.html` / CI artifact).
-4. **Approve the Pull Request** (`feature/* -> dev`) on GitHub as Tester, then open/approve the release PR (`dev -> main`)!
+3. Make a small code/UI/config change, run `ruff check src code tests` and `pytest`, commit, and push:
+   ```powershell
+   git add .
+   git commit -m "feat: update clinical risk banner threshold"
+   git push -u origin feature/my-update
+   ```
+4. Open a **Pull Request** on GitHub from `feature/my-update` -> `dev`.
 
-### Minute 7–10: Member 3 — IT Ops Demo
-1. Merge the approved `dev -> main` PR -> show the CD pipeline triggering `build-and-push-docker` (GHCR) and `staging-verify` (Staging Newman + OWASP ZAP).
-2. Show the pipeline **paused at `deploy-production`** waiting for IT Ops manual approval -> click **Review deployments -> Approve and deploy** as IT Ops!
-3. Show [`infra/ansible/playbook.yml`](../infra/ansible/playbook.yml), the `nginx` + `alzheimer_app` roles, and **Ansible Vault** secret protection (`infra/ansible/group_vars/staging/vault.yml`).
-4. Open the live Production Streamlit UI (`http://127.0.0.1:8502` or via Nginx `http://127.0.0.1:8080`), upload an MRI image or click one of the **Quick Sample Scans**, show the prediction confidence & latency pills, and inspect `http://127.0.0.1:8082/metrics` for live telemetry!
+### Step 2: Role 2 — Tester (`PR Checks & dev -> main`)
+1. In the PR checks tab, show GitHub Actions automatically running:
+   - Code lint (`ruff check src code tests`)
+   - Unit & API tests (`pytest --cov`)
+   - **ML Model Validation** (`python tests/validate_model.py --smoke-inference`)
+   - Ansible IaC syntax validation (`ansible-playbook --syntax-check`)
+2. Merge `feature/my-update` into `dev`, then open a release **Pull Request** from `dev` -> `main` and watch the PR validation gates pass again.
+
+### Step 3: Role 3 — IT Ops (Automated Live Deployment on Merge to `main`)
+1. Merge `dev` -> `main`.
+2. Show the CD pipeline executing:
+   - `build-and-push-docker`: builds the Docker image and pushes it to **GHCR** (`ghcr.io/harshithgowdakr/alzheimer-mri`).
+   - `staging-verify`: runs the container in Staging, executes **Newman** API tests and **OWASP ZAP** security baseline scan, and uploads reports as build artifacts.
+   - `deploy-production`: verifies the Ansible production playbook (`--check`) and deploys the updated app live to **Hugging Face Spaces** (`https://harshithgowdakr-alzheimer-mri-devops.hf.space`).
+3. Open the live URL (`https://harshithgowdakr-alzheimer-mri-devops.hf.space`), test a sample MRI scan, and explain the `/health`, `/predict`, and `/metrics` endpoints!
