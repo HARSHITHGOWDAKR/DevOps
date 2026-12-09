@@ -6,5 +6,6 @@ pyyaml>=6.0.1,<7.0.0
 scikit-learn>=1.5.0,<2.0.0
 matplotlib>=3.9.0,<4.0.0
 streamlit>=1.38.0,<2.0.0
-tensorflow>=2.18.0,<2.22.0
+tensorflow-cpu>=2.18.0,<2.22.0; sys_platform == "linux"
+tensorflow>=2.18.0,<2.22.0; sys_platform != "linux"
 uvicorn>=0.30.0,<1.0.0

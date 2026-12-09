@@ -6,12 +6,15 @@ Use this guide to run the complete **Developer -> Tester -> IT Ops** workflow en
 
 ## Part A: One-Time GitHub & Live Server Setup
 
-### 1. Create Your Hugging Face Token (For Automatic Live Deployment on `main`)
-1. Log in to [Hugging Face](https://huggingface.co/) and go to **Settings -> Access Tokens -> Create new token** with **Write** permission (name it e.g. `github-actions-deploy`).
-2. In your GitHub repo (`https://github.com/HARSHITHGOWDAKR/DevOps`), go to **Settings -> Secrets and variables -> Actions**:
-   - Under **Secrets**, add **`HF_TOKEN`** = your Hugging Face Write token.
-   - *(Optional)* Under **Variables**, add **`HF_SPACE_ID`** = `HARSHITHGOWDAKR/alzheimer-mri-devops` (this is already the default).
-   - *(Optional)* Under **Secrets**, add **`MODEL_DOWNLOAD_URL`** if you host a trained `alzheimer_final_99.keras` file (e.g., via a GitHub Release asset). When omitted, the container automatically initializes a fallback 4-class Keras model so the live UI stays online.
+### 1. Connect Free Live Hosting on Streamlit Community Cloud (Auto-Deploys on Merge to `main`)
+1. Go to [Streamlit Community Cloud](https://share.streamlit.io/) and sign in with your **`HARSHITHGOWDAKR`** GitHub account (100% free, no credit card required).
+2. Click **Create app** -> **Yup, I have an app**:
+   - **Repository:** `HARSHITHGOWDAKR/DevOps`
+   - **Branch:** `main`
+   - **Main file path:** `code/app.py`
+3. Click **Deploy!** (Streamlit Cloud automatically downloads `alzheimer_final_99.keras` from your GitHub Release `v1.0.0` via `configs/params.yaml`).
+4. Copy your live `https://<app-name>.streamlit.app` URL and add it in GitHub (`Settings -> Secrets and variables -> Actions -> Variables`) as **`LIVE_APP_URL`** so the CD pipeline health-checks your live server after every merge to `main`.
+5. *(Optional)* Add **`MODEL_DOWNLOAD_URL`** under **Actions Secrets** if you want Staging Docker tests to also use your `v1.0.0` release `.keras` file instead of the CI smoke model.
 
 ### 2. Configure Branch Protection & Environments on GitHub
 1. **Branch Protection (`Settings -> Branches -> Add branch protection rule` for `main` and `dev`)**:
@@ -21,7 +24,7 @@ Use this guide to run the complete **Developer -> Tester -> IT Ops** workflow en
    - Check **Require status checks to pass before merging** -> select `CI - Lint & Unit Tests (Dev + Tester)` and `CI - Ansible IaC Syntax Check (IT Ops)`.
 2. **GitHub Environments (`Settings -> Environments`)**:
    - Create `staging` environment (auto-runs Docker Staging + Newman + OWASP ZAP).
-   - Create `production` environment (auto-deploys to Hugging Face Spaces on merge to `main`, or add **Required reviewers** if you want a manual IT Ops approval gate with a teammate).
+   - Create `production` environment (runs Ansible `--check` and verifies `LIVE_APP_URL` after merge to `main`, or add **Required reviewers** if you want a manual IT Ops approval gate with a teammate).
 
 ### 3. Optional Secrets (SonarCloud / Local Docker Stack)
 - In `Settings -> Secrets and variables -> Actions`, add `SONAR_TOKEN` & `SONAR_HOST_URL` (with repo variable `SONAR_ENABLED=true`) if you want SonarCloud upload alongside `ruff` + `coverage.xml`.
@@ -60,5 +63,5 @@ Use this guide to run the complete **Developer -> Tester -> IT Ops** workflow en
 2. Show the CD pipeline executing:
    - `build-and-push-docker`: builds the Docker image and pushes it to **GHCR** (`ghcr.io/harshithgowdakr/alzheimer-mri`).
    - `staging-verify`: runs the container in Staging, executes **Newman** API tests and **OWASP ZAP** security baseline scan, and uploads reports as build artifacts.
-   - `deploy-production`: verifies the Ansible production playbook (`--check`) and deploys the updated app live to **Hugging Face Spaces** (`https://harshithgowdakr-alzheimer-mri-devops.hf.space`).
-3. Open the live URL (`https://harshithgowdakr-alzheimer-mri-devops.hf.space`), test a sample MRI scan, and explain the `/health`, `/predict`, and `/metrics` endpoints!
+   - `deploy-production`: verifies the Ansible production playbook (`--check`) and checks the live **Streamlit Community Cloud** app (`LIVE_APP_URL`), which auto-redeploys on every merge to `main`.
+3. Open your live Streamlit URL, test a sample MRI scan, and verify predictions from the trained `EfficientNetB0` model!
