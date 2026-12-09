@@ -12,6 +12,7 @@ if str(SRC_DIR) not in sys.path:
 from alzheimer_ml.inference import (  # noqa: E402
     DEFAULT_IMAGE_SIZE,
     PredictionTracker,
+    ensure_model_downloaded,
     get_feature_flag,
     get_model_path,
     load_model_and_labels,
@@ -56,9 +57,10 @@ if "prediction_tracker" not in st.session_state:
 TRACKER: PredictionTracker = st.session_state["prediction_tracker"]
 
 
-@st.cache_resource(show_spinner=False)
+@st.cache_resource(show_spinner="Loading EfficientNetB0 model...")
 def cached_load_model():
-    return load_model_and_labels(MODEL_PATH)
+    resolved_path = ensure_model_downloaded(MODEL_PATH, PARAMS)
+    return load_model_and_labels(resolved_path)
 
 
 def render_section_title(title: str, subtitle: str = "") -> None:

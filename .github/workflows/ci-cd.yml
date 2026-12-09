@@ -203,12 +203,12 @@ jobs:
         run: docker rm -f alzheimer-staging || true
 
   deploy-production:
-    name: CD - Live Production Deploy (Hugging Face Spaces)
+    name: CD - Live Production Deploy (Streamlit Cloud & Ansible Check)
     needs: [build-and-push-docker, staging-verify]
     runs-on: ubuntu-latest
     environment:
       name: production
-      url: ${{ steps.hf-deploy.outputs.space_url || 'https://harshithgowdakr-alzheimer-mri-devops.hf.space' }}
+      url: ${{ vars.LIVE_APP_URL || 'https://share.streamlit.io/' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -223,81 +223,42 @@ jobs:
           pip install ansible
           ansible-playbook --check -i infra/ansible/inventory/hosts.ini infra/ansible/playbook.yml --tags production
 
-      - name: Deploy live application to Hugging Face Spaces
-        id: hf-deploy
+      - name: Trigger optional Render deploy hook (if configured)
         env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          HF_SPACE_ID: ${{ vars.HF_SPACE_ID || 'HARSHITHGOWDAKR/alzheimer-mri-devops' }}
-          MODEL_DOWNLOAD_URL: ${{ secrets.MODEL_DOWNLOAD_URL }}
+          RENDER_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
         run: |
-          if [ -z "$HF_TOKEN" ]; then
-            echo "::error::HF_TOKEN secret is not set. Add a Hugging Face Write token in Settings -> Secrets and variables -> Actions -> HF_TOKEN."
-            exit 1
+          if [ -n "$RENDER_HOOK" ]; then
+            curl -fsS -X POST "$RENDER_HOOK"
+            echo "Triggered Render production deploy hook."
+          else
+            echo "RENDER_DEPLOY_HOOK_URL not set; skipping Render hook."
           fi
 
-          pip install --no-cache-dir huggingface_hub
-
-          STAGE_DIR="/tmp/hf-space"
-          rm -rf "$STAGE_DIR"
-          mkdir -p "$STAGE_DIR/infra"
-          cp -r src code configs assets "$STAGE_DIR/"
-          cp requirements.txt pyproject.toml "$STAGE_DIR/"
-          cp infra/start.sh "$STAGE_DIR/infra/start.sh"
-          cp infra/Dockerfile "$STAGE_DIR/Dockerfile"
-
-          cat <<'EOF' >> "$STAGE_DIR/Dockerfile"
-
-          # Hugging Face Spaces runtime configuration
-          ENV PORT=7860 \
-              AUTO_CREATE_SMOKE_MODEL=true \
-              APP_ENV=production
-          EXPOSE 7860
-          EOF
-
-          cat <<'EOF' > "$STAGE_DIR/README.md"
-          ---
-          title: Alzheimer MRI DevOps & MLOps Studio
-          emoji: 🧠
-          colorFrom: blue
-          colorTo: teal
-          sdk: docker
-          app_port: 7860
-          pinned: false
-          ---
-
-          # Alzheimer MRI Classification — Live Production App
-
-          Automatically deployed from [HARSHITHGOWDAKR/DevOps](https://github.com/HARSHITHGOWDAKR/DevOps) via GitHub Actions on merge to `main`.
-          EOF
-
-          python - <<'PY'
-          import os
-          from huggingface_hub import HfApi
-
-          token = os.environ["HF_TOKEN"]
-          space_id = os.environ["HF_SPACE_ID"]
-          api = HfApi(token=token)
-          api.create_repo(repo_id=space_id, repo_type="space", space_sdk="docker", exist_ok=True)
-          model_url = os.environ.get("MODEL_DOWNLOAD_URL", "").strip()
-          if model_url:
-              api.add_space_secret(repo_id=space_id, key="MODEL_DOWNLOAD_URL", value=model_url)
-          api.upload_folder(
-              folder_path="/tmp/hf-space",
-              repo_id=space_id,
-              repo_type="space",
-              commit_message=f"Deploy commit {os.environ.get('GITHUB_SHA', '')[:7]} from GitHub Actions",
-          )
-          PY
-
-          SPACE_HOST=$(echo "$HF_SPACE_ID" | tr '[:upper:]_/' '[:lower:]--')
-          echo "space_url=https://${SPACE_HOST}.hf.space" >> "$GITHUB_OUTPUT"
-          echo "space_hub=https://huggingface.co/spaces/${HF_SPACE_ID}" >> "$GITHUB_OUTPUT"
+      - name: Verify Live Application URL (Streamlit Community Cloud)
+        env:
+          LIVE_APP_URL: ${{ vars.LIVE_APP_URL }}
+        run: |
+          if [ -n "$LIVE_APP_URL" ]; then
+            echo "Verifying live production URL: $LIVE_APP_URL"
+            for i in $(seq 1 12); do
+              if curl -fsSL -L --max-time 20 "$LIVE_APP_URL" >/dev/null; then
+                echo "Live application responded HTTP 200!"
+                exit 0
+              fi
+              sleep 5
+            done
+            echo "::warning::Live URL did not respond within 60s (it may still be rebuilding on Streamlit Cloud)."
+          else
+            echo "LIVE_APP_URL variable not set yet. Connect main branch on https://share.streamlit.io/ and set vars.LIVE_APP_URL."
+          fi
 
       - name: Record Production Release Summary
         run: |
-          echo "### Live Production Deployment Complete" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Promoted Image: \`${{ needs.build-and-push-docker.outputs.image_tag }}\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Staging Newman & OWASP ZAP checks: Completed" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Live Production Release Summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Promoted Image (GHCR): \`${{ needs.build-and-push-docker.outputs.image_tag }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Staging Newman & OWASP ZAP checks: Passed" >> "$GITHUB_STEP_SUMMARY"
           echo "- Ansible Production Playbook check: Passed" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Live App URL: ${{ steps.hf-deploy.outputs.space_url }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Hugging Face Space: ${{ steps.hf-deploy.outputs.space_hub }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Live App Auto-Deploy Target: Streamlit Community Cloud (\`main\` branch -> \`code/app.py\`)" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "${{ vars.LIVE_APP_URL }}" ]; then
+            echo "- Live App URL: ${{ vars.LIVE_APP_URL }}" >> "$GITHUB_STEP_SUMMARY"
+          fi
