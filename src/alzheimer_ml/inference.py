@@ -5,6 +5,7 @@ import logging
 import os
 import threading
 import time
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, BinaryIO, Iterable
@@ -62,6 +63,33 @@ def get_model_path(params: dict[str, Any] | None = None) -> Path:
     rel_path = cfg.get("model", {}).get("default_path", "models/alzheimer_final_99.keras")
     candidate = Path(rel_path)
     return candidate if candidate.is_absolute() else PROJECT_ROOT / candidate
+
+
+def ensure_model_downloaded(
+    model_path: Path,
+    params: dict[str, Any] | None = None,
+) -> Path:
+    """Download the trained model artifact if missing and a download URL is configured."""
+    if model_path.exists():
+        return model_path
+
+    cfg = params if params is not None else load_params()
+    url = os.environ.get("MODEL_DOWNLOAD_URL") or cfg.get("model", {}).get("download_url", "")
+    url = str(url).strip()
+    if not url:
+        return model_path
+
+    model_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = model_path.with_suffix(f"{model_path.suffix}.part")
+    try:
+        urllib.request.urlretrieve(url, tmp_path)
+        tmp_path.replace(model_path)
+        emit_structured_log("model_downloaded", path=str(model_path), source=url)
+    except Exception as exc:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        emit_structured_log("model_download_failed", path=str(model_path), error=str(exc))
+    return model_path
 
 
 def discover_class_labels(dataset_root: Path | None = None) -> list[str]:
