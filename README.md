@@ -12,11 +12,11 @@ TensorFlow (`EfficientNetB0`) deep-learning project for 4-class Alzheimer MRI cl
 
 ## Architecture & Pipeline Flow
 
-1. **Developer** develops on `feature/*` branches with **SonarLint** in VS Code, opens a Pull Request into `dev` (where CI checks & Tester review run), and then promotes `dev` -> `main` via Pull Request.
-2. **CI (`ci-test-and-lint` + `ansible-iac-check`)** automatically runs `ruff`, `pytest --cov` (generating `coverage.xml`), **SonarQube** scan (when `SONAR_TOKEN` is set), and `ansible-playbook --syntax-check`.
-3. **Tester** reviews code + test reports and approves the PR.
+1. **Developer** works on `feature/*` branches created from `dev`, writes application/ML code, and opens a Pull Request into `dev`.
+2. **CI (`ci-test-and-lint` + `ansible-iac-check`)** automatically runs `ruff`, `pytest --cov` (generating `coverage.xml`), **ML model validation** (`tests/validate_model.py --smoke-inference`), **SonarQube** scan (when `SONAR_TOKEN` is set), and `ansible-playbook --syntax-check` on every Pull Request to `dev` or `main`.
+3. **Tester** verifies the automated unit, API, and ML model validation gates on the PR, merges `feature/* -> dev`, and opens the release PR `dev -> main`.
 4. **CD Staging (`build-and-push-docker` + `staging-verify`)** builds the immutable **Docker** image, pushes to **GHCR**, deploys to **Staging**, runs **Newman** (Postman collection) and **OWASP ZAP** security scans, and uploads QA/security artifacts.
-5. **CD Production (`deploy-production`)** pauses at the GitHub Environment `production` gate until **IT Ops** manually approves release, then promotes the exact tested image.
+5. **CD Live Production (`deploy-production`)** verifies the **Ansible** production playbook (`--check`) and automatically deploys the live containerized **Streamlit + FastAPI** application to **Hugging Face Spaces** (`https://harshithgowdakr-alzheimer-mri-devops.hf.space`) whenever changes are merged into `main`.
 
 ## Quick Start (Local Development)
 
